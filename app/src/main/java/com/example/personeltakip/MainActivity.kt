@@ -17,8 +17,6 @@ import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import com.example.personeltakip.data.supabase
 import com.example.personeltakip.ui.*
-import com.example.personeltakip.ui.theme.PersonelTheme
-import com.example.personeltakip.ui.theme.Prefs
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.launch
 
@@ -37,6 +35,7 @@ fun App(vm: MainVm = viewModel()) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var baslangic by remember { mutableStateOf<String?>(null) }
+    var cikisOnay by remember { mutableStateOf(false) }
 
     // Açılışta oturum kontrolü: "beni hatırla" kapalıysa oturum kapatılır
     LaunchedEffect(Unit) {
@@ -69,7 +68,8 @@ fun App(vm: MainVm = viewModel()) {
                 onBilgiFormu = {
                     val p = vm.seciliPersonel
                     if (p == null) uyar("Önce listeden bir personel seçin") else nav.navigate("pdf/${p.kurumSicilNo}")
-                }
+                },
+                onCikis = { cikisOnay = true }
             )
         }
     ) { pad ->
@@ -83,12 +83,8 @@ fun App(vm: MainVm = viewModel()) {
                 HomeScreen(
                     vm,
                     onGorevler = { nav.navigate("gorev/${it.id}/false") },
-                    onCikis = {
-                        scope.launch {
-                            supabase.auth.signOut(); vm.sifirla()
-                            nav.navigate("login") { popUpTo(0) }
-                        }
-                    }
+                    onBilgiFormu = { vm.seciliPersonel = it; nav.navigate("pdf/${it.kurumSicilNo}") },
+                    onPersonel = { vm.seciliPersonel = it; nav.navigate("personel/${it.id}") }
                 )
             }
             composable("personel/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
@@ -106,4 +102,19 @@ fun App(vm: MainVm = viewModel()) {
             }
         }
     }
+
+    if (cikisOnay) AlertDialog(
+        onDismissRequest = { cikisOnay = false },
+        title = { Text("Çıkış yapılsın mı?") },
+        confirmButton = {
+            TextButton(onClick = {
+                cikisOnay = false
+                scope.launch {
+                    supabase.auth.signOut(); vm.sifirla()
+                    nav.navigate("login") { popUpTo(0) }
+                }
+            }) { Text("Çıkış") }
+        },
+        dismissButton = { TextButton({ cikisOnay = false }) { Text("Vazgeç") } }
+    )
 }

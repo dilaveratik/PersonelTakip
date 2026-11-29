@@ -1,4 +1,4 @@
-package com.example.personeltakip.ui.theme
+package com.example.personeltakip.ui
 
 import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme

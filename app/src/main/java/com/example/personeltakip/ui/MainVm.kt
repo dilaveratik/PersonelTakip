@@ -24,23 +24,33 @@ class MainVm : ViewModel() {
         yukleniyor = false
     }
 
-    fun yukle() = isle {
-        turler = Repo.turler()
-        istihdamlar = Repo.istihdamlar(null)
-    }
-
-    fun turSec(t: PersonelTuru?) {
-        seciliTur = t; seciliIstihdam = null
-        isle { istihdamlar = Repo.istihdamlar(t?.id) }
-    }
-
-    fun istihdamSec(i: Istihdam?) { seciliIstihdam = i }
-
-    fun listele() = isle {
+    private suspend fun listeyiGetir() {
         listelendi = true
         liste = Repo.personeller(seciliTur?.id, seciliIstihdam?.id)
         seciliPersonel = liste.firstOrNull { it.id == seciliPersonel?.id }
     }
+
+    /** İlk açılış: filtre kutularını doldurur ve Hepsi/Hepsi listesini getirir */
+    fun yukle() = isle {
+        turler = Repo.turler()
+        istihdamlar = Repo.istihdamlar(null)
+        listeyiGetir()
+    }
+
+    fun turSec(t: PersonelTuru?) {
+        seciliTur = t; seciliIstihdam = null
+        isle {
+            istihdamlar = Repo.istihdamlar(t?.id)
+            listeyiGetir()
+        }
+    }
+
+    fun istihdamSec(i: Istihdam?) {
+        seciliIstihdam = i
+        isle { listeyiGetir() }
+    }
+
+    fun listele() = isle { listeyiGetir() }
 
     /** Kayıt/silme sonrası liste daha önce getirilmişse tazele */
     fun yenile() { if (listelendi) listele() }

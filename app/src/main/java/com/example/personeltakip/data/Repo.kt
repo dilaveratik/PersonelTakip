@@ -42,14 +42,26 @@ object Repo {
         }.decodeList()
 
     // Hepsi/Hepsi -> RLS zaten yalnızca yetkili istihdamları döndürür
-    suspend fun personeller(turId: Long?, istihdamId: Long?): List<PersonelListe> =
-        supabase.from("v_personel_liste").select {
-            filter {
-                if (istihdamId != null) eq("istihdam_id", istihdamId)
-                else if (turId != null) eq("personel_turu_id", turId)
-            }
-            order("kurum_sicil_no", Order.ASCENDING)
-        }.decodeList()
+    suspend fun personeller(turId: Long?, istihdamId: Long?): List<PersonelListe> {
+        val sonuc = mutableListOf<PersonelListe>()
+        val parca = 1000L
+        var bas = 0L
+        while (true) {
+            val kisim = supabase.from("v_personel_liste").select {
+                filter {
+                    if (istihdamId != null) eq("istihdam_id", istihdamId)
+                    else if (turId != null) eq("personel_turu_id", turId)
+                }
+                order("kurum_sicil_no", Order.ASCENDING)
+                order("id", Order.ASCENDING)
+                range(bas..(bas + parca - 1))
+            }.decodeList<PersonelListe>()
+            sonuc += kisim
+            if (kisim.size < parca) break
+            bas += parca
+        }
+        return sonuc.distinctBy { it.id }
+    }
 
     // ---- Personel ----
     suspend fun personel(id: Long): Personel =

@@ -19,6 +19,8 @@ import kotlinx.serialization.Serializable
     val soyadi: String,
     @SerialName("mudurluk_adi") val mudurlukAdi: String? = null,
     @SerialName("unvan_adi") val unvanAdi: String? = null,
+    @SerialName("personel_turu_adi") val personelTuruAdi: String? = null,
+    @SerialName("istihdam_adi") val istihdamAdi: String? = null,
     @SerialName("giris_tarihi") val girisTarihi: String? = null,
     @SerialName("cikis_tarihi") val cikisTarihi: String? = null,
     @SerialName("istihdam_id") val istihdamId: Long
