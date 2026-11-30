@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.personeltakip.data.PersonelListe
+import java.text.Collator
 import java.util.Locale
 
 private const val SAYFA_BOYUTU = 1000
@@ -52,12 +54,29 @@ fun HomeScreen(
 ) {
     LaunchedEffect(Unit) { if (vm.turler.isEmpty()) vm.yukle() }
 
-    var arama by remember { mutableStateOf("") }
-    var durum by remember { mutableStateOf(Durum.TUM) }
-    // Arama, durum ya da liste değişince sayfa başa döner
-    var sayfa by remember(arama, durum, vm.liste) { mutableIntStateOf(0) }
+    // Başka ekrana gidip dönünce arama, durum, sayfa ve kaydırma yeri korunur (rememberSaveable)
+    var arama by rememberSaveable { mutableStateOf("") }
+    var durumNo by rememberSaveable { mutableIntStateOf(Durum.TUM.ordinal) }
+    val durum = Durum.entries[durumNo]
+    val turNo = vm.seciliTur?.id
+    // Çoklu istihdam seçimi (istihdam adları, "|" ile ayrılmış); tür değişince sıfırlanır
+    var istihdamSecimi by rememberSaveable(turNo) { mutableStateOf("") }
+    val secilenIstihdamlar = remember(istihdamSecimi) {
+        istihdamSecimi.split("|").filter { it.isNotBlank() }.toSet()
+    }
+    // Liste tür bazında gelir (tek istihdam süzmesi kapalı); istihdam süzmesi aşağıda bellekte yapılır
+    LaunchedEffect(vm.seciliIstihdam) { if (vm.seciliIstihdam != null) vm.istihdamSec(null) }
+    var sayfa by rememberSaveable(arama, durumNo, turNo, istihdamSecimi) { mutableIntStateOf(0) }
     val listeDurumu = rememberLazyListState()
-    LaunchedEffect(sayfa) { listeDurumu.scrollToItem(0) }
+    // Sadece kullanıcı filtre/arama/sayfa değiştirince listenin başına git; ekrana geri dönüşte gitme
+    val filtreAnahtari = "$arama#$durumNo#$turNo#$istihdamSecimi#$sayfa"
+    var sonAnahtar by rememberSaveable { mutableStateOf(filtreAnahtari) }
+    LaunchedEffect(filtreAnahtari) {
+        if (filtreAnahtari != sonAnahtar) {
+            listeDurumu.scrollToItem(0)
+            sonAnahtar = filtreAnahtari
+        }
+    }
 
     val trLocale = remember { Locale.forLanguageTag("tr-TR") }
     val renk = MaterialTheme.colorScheme
@@ -67,13 +86,15 @@ fun HomeScreen(
     val durumRenkleri = mapOf(Durum.TUM to renk.primary, Durum.AKTIF to yesil, Durum.PASIF to kirmizi)
 
     // Aktif = işten çıkış tarihi boş. Süz, ara ve sırala (tüm liste bellekte, arama hepsinde çalışır).
-    val gorunen = remember(vm.liste, arama, durum) {
+    val gorunen = remember(vm.liste, arama, durum, secilenIstihdamlar) {
         val aktifMi = { p: PersonelListe -> p.cikisTarihi.isNullOrBlank() }
-        val durumlu = when (durum) {
+        val durumTum = when (durum) {
             Durum.AKTIF -> vm.liste.filter(aktifMi)
             Durum.PASIF -> vm.liste.filterNot(aktifMi)
             Durum.TUM -> vm.liste
         }
+        val durumlu = if (secilenIstihdamlar.isEmpty()) durumTum
+        else durumTum.filter { (it.istihdamAdi ?: "") in secilenIstihdamlar }
         val kelimeler = arama.trim().lowercase(trLocale).split(" ").filter { it.isNotBlank() }
         val aranan = if (kelimeler.isEmpty()) durumlu else durumlu.filter { p ->
             val metin = listOf(
@@ -84,22 +105,19 @@ fun HomeScreen(
             ).joinToString(" ").lowercase(trLocale)
             kelimeler.all { it in metin }
         }
-        when (durum) {
-            Durum.AKTIF -> aranan.sortedBy { it.kurumSicilNo }
-            Durum.PASIF -> aranan.sortedWith(
-                compareByDescending<PersonelListe> { it.cikisTarihi ?: "" }.thenBy { it.kurumSicilNo }
-            )
-            // Tüm: önce aktifler (sicil sırası), sonra pasifler işten ayrılış tarihine göre yeniden eskiye
-            Durum.TUM -> aranan.sortedWith(
-                compareBy<PersonelListe> { !aktifMi(it) }
-                    .thenByDescending { it.cikisTarihi ?: "" }
-                    .thenBy { it.kurumSicilNo }
-            )
-        }
+        // Sıralama: personel türü, müdürlük, istihdam, kurum sicil no (Türkçe alfabe sırasıyla)
+        val kolon = Collator.getInstance(trLocale)
+        aranan.sortedWith(
+            compareBy<PersonelListe, String>(kolon) { it.personelTuruAdi ?: "" }
+                .thenBy(kolon) { it.mudurlukAdi ?: "" }
+                .thenBy(kolon) { it.istihdamAdi ?: "" }
+                .thenBy { it.kurumSicilNo }
+        )
     }
     val sayfaSayisi = maxOf(1, (gorunen.size + SAYFA_BOYUTU - 1) / SAYFA_BOYUTU)
-    val sayfaIci = remember(gorunen, sayfa) {
-        val bas = (sayfa * SAYFA_BOYUTU).coerceAtMost(gorunen.size)
+    val sayfaNo = sayfa.coerceIn(0, sayfaSayisi - 1)
+    val sayfaIci = remember(gorunen, sayfaNo) {
+        val bas = (sayfaNo * SAYFA_BOYUTU).coerceAtMost(gorunen.size)
         gorunen.subList(bas, minOf(bas + SAYFA_BOYUTU, gorunen.size))
     }
 
@@ -133,9 +151,9 @@ fun HomeScreen(
                     Icons.Filled.AccountBalance, "Personel Türü", vm.seciliTur?.adi ?: "Hepsi",
                     vm.turler, vm.seciliTur, { it.adi ?: "-" }, { vm.turSec(it) }, Modifier.weight(1f)
                 )
-                FiltreKart(
-                    Icons.Filled.Work, "İstihdam", vm.seciliIstihdam?.adi ?: "Hepsi",
-                    vm.istihdamlar, vm.seciliIstihdam, { it.adi }, { vm.istihdamSec(it) }, Modifier.weight(1f)
+                CokluFiltreKart(
+                    Icons.Filled.Work, "İstihdam", vm.istihdamlar, { it.adi },
+                    secilenIstihdamlar, { istihdamSecimi = it.joinToString("|") }, Modifier.weight(1f)
                 )
             }
         }
@@ -169,13 +187,13 @@ fun HomeScreen(
         }
 
         // ---- Tüm / Aktif / Pasif: ekranı üçe böler ----
-        DurumSecici(durum, { durum = it }, durumRenkleri, Modifier.padding(horizontal = 16.dp))
+        DurumSecici(durum, { durumNo = it.ordinal }, durumRenkleri, Modifier.padding(horizontal = 16.dp))
 
         // ---- Sayfa numaraları (1000'den fazla kayıt varsa) ----
         if (sayfaSayisi > 1) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "${sayfa * SAYFA_BOYUTU + 1}–${minOf((sayfa + 1) * SAYFA_BOYUTU, gorunen.size)} / ${gorunen.size}",
+                "${sayfaNo * SAYFA_BOYUTU + 1}–${minOf((sayfaNo + 1) * SAYFA_BOYUTU, gorunen.size)} / ${gorunen.size}",
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
@@ -184,7 +202,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items((0 until sayfaSayisi).toList()) { i ->
-                    val secili = i == sayfa
+                    val secili = i == sayfaNo
                     Surface(
                         onClick = { sayfa = i },
                         shape = RoundedCornerShape(10.dp),
@@ -280,6 +298,62 @@ private fun <T> FiltreKart(
                 }
                 Icon(Icons.Filled.KeyboardArrowDown, null)
             }
+        }
+    }
+}
+
+/** Birden fazla seçenek işaretlenebilen filtre kartı. Hiçbiri seçili değilse "Hepsi". */
+@Composable
+private fun <T> CokluFiltreKart(
+    ikon: ImageVector, etiket: String, items: List<T>, text: (T) -> String,
+    secili: Set<String>, onDegis: (Set<String>) -> Unit, modifier: Modifier
+) {
+    var acik by remember { mutableStateOf(false) }
+    val deger = when {
+        secili.isEmpty() -> "Hepsi"
+        secili.size <= 2 -> secili.sorted().joinToString(", ")
+        else -> "${secili.size} istihdam seçili"
+    }
+    Box(modifier) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 3.dp,
+            modifier = Modifier.fillMaxWidth().clickable { acik = true }
+        ) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(ikon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        etiket, style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold
+                    )
+                    Text(deger, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(Icons.Filled.KeyboardArrowDown, null)
+            }
+        }
+        DropdownMenu(expanded = acik, onDismissRequest = { acik = false }) {
+            DropdownMenuItem(
+                text = { Text("Hepsi") },
+                leadingIcon = { Checkbox(checked = secili.isEmpty(), onCheckedChange = null) },
+                onClick = { onDegis(emptySet()) }
+            )
+            items.forEach { oge ->
+                val ad = text(oge)
+                val isaretli = ad in secili
+                DropdownMenuItem(
+                    text = { Text(ad) },
+                    leadingIcon = { Checkbox(checked = isaretli, onCheckedChange = null) },
+                    onClick = { onDegis(if (isaretli) secili - ad else secili + ad) }
+                )
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("Tamam", fontWeight = FontWeight.Bold) },
+                onClick = { acik = false }
+            )
         }
     }
 }
