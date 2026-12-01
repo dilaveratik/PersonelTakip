@@ -1,5 +1,6 @@
 package com.example.personeltakip.ui
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -53,6 +54,9 @@ fun HomeScreen(
     onPersonel: (PersonelListe) -> Unit
 ) {
     LaunchedEffect(Unit) { if (vm.turler.isEmpty()) vm.yukle() }
+
+    // Personel fotoğrafları: klasör telefonda bir kez seçilir, sonra hep aynı klasörden okunur
+    val foto = rememberFotoDizini()
 
     // Başka ekrana gidip dönünce arama, durum, sayfa ve kaydırma yeri korunur (rememberSaveable)
     var arama by rememberSaveable { mutableStateOf("") }
@@ -114,6 +118,8 @@ fun HomeScreen(
                 .thenBy { it.kurumSicilNo }
         )
     }
+    // Teşhis: listedeki kaç personelin resmi klasörde bulundu
+    val fotoEslesen = remember(gorunen, foto.dizin) { gorunen.count { foto.dizin.containsKey(it.kurumSicilNo.toString()) } }
     val sayfaSayisi = maxOf(1, (gorunen.size + SAYFA_BOYUTU - 1) / SAYFA_BOYUTU)
     val sayfaNo = sayfa.coerceIn(0, sayfaSayisi - 1)
     val sayfaIci = remember(gorunen, sayfaNo) {
@@ -132,7 +138,7 @@ fun HomeScreen(
                 .statusBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)
         ) {
-            Row {
+            Row(Modifier.fillMaxWidth()) {
                 Text(
                     "Personel Listesi", style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold, color = renk.onPrimary,
@@ -144,7 +150,18 @@ fun HomeScreen(
                     style = MaterialTheme.typography.bodyMedium, color = renk.onPrimary.copy(alpha = 0.85f),
                     modifier = Modifier.alignByBaseline()
                 )
+                Spacer(Modifier.weight(1f))
+                // Fotoğraf klasörünü değiştir
+                IconButton(onClick = foto.klasorSec, modifier = Modifier.size(32.dp).align(Alignment.CenterVertically)) {
+                    Icon(Icons.Filled.FolderOpen, "Fotoğraf klasörü", tint = renk.onPrimary)
+                }
             }
+            // Sorun giderme satırı (resimler düzgün gelince bu Text'i silebilirsiniz)
+            Text(
+                "${foto.tani} • listede eşleşen: $fotoEslesen / ${gorunen.size}",
+                fontSize = 10.sp, lineHeight = 12.sp, maxLines = 2,
+                color = renk.onPrimary.copy(alpha = 0.8f)
+            )
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FiltreKart(
@@ -234,6 +251,7 @@ fun HomeScreen(
             items(sayfaIci, key = { it.id }) { p ->
                 PersonelKart(
                     p, secili = vm.seciliPersonel?.id == p.id, yesil = yesil, kirmizi = kirmizi,
+                    foto = foto.dizin[p.kurumSicilNo.toString()],
                     onTik = { vm.seciliPersonel = p },
                     onCiftTik = { vm.seciliPersonel = p; onGorevler(p) },
                     onResim = { vm.seciliPersonel = p; onBilgiFormu(p) },
@@ -361,7 +379,7 @@ private fun <T> CokluFiltreKart(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PersonelKart(
-    p: PersonelListe, secili: Boolean, yesil: Color, kirmizi: Color,
+    p: PersonelListe, secili: Boolean, yesil: Color, kirmizi: Color, foto: Uri?,
     onTik: () -> Unit, onCiftTik: () -> Unit, onResim: () -> Unit, onAd: () -> Unit
 ) {
     val aktif = p.cikisTarihi.isNullOrBlank()
@@ -382,12 +400,7 @@ private fun PersonelKart(
     ) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             // Resme tıkla -> bilgi formu (PDF)
-            Box(
-                Modifier.size(38.dp).background(ana.copy(alpha = 0.15f), CircleShape).clickable(onClick = onResim),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Filled.Person, "Bilgi formu", tint = ana, modifier = Modifier.size(22.dp))
-            }
+            PersonelFoto(foto, ana, onResim)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 // Sicil no + ad soyada tıkla -> personel bilgileri
