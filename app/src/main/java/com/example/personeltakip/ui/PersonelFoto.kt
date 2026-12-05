@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 
 private const val TERCIH_DOSYASI = "personel_foto"
 private const val TERCIH_KLASOR = "klasor_uri"
-private val RESIM_UZANTILARI = setOf("jpg", "jpeg", "png", "webp", "bmp", "heic")
+private val RESIM_UZANTILARI = setOf("jpg", "jpeg", "png", "webp", "bmp", "heic", "dlv")
 
 /** Fotoğraf klasörü + "kurum sicil no -> dosya" dizini. */
 class FotoDizini(

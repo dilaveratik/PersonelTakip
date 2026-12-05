@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.example.personeltakip.data.PersonelListe
 import java.text.Collator
 import java.util.Locale
+import androidx.compose.ui.platform.LocalContext
 
 private const val SAYFA_BOYUTU = 1000
 
@@ -53,13 +55,22 @@ fun HomeScreen(
     onBilgiFormu: (PersonelListe) -> Unit,
     onPersonel: (PersonelListe) -> Unit
 ) {
-    LaunchedEffect(Unit) { if (vm.turler.isEmpty()) vm.yukle() }
+    LaunchedEffect(Unit) {
+        if (vm.turler.isEmpty()) vm.yukle()
+    }
+
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+
+    }
 
     // Personel fotoğrafları: klasör telefonda bir kez seçilir, sonra hep aynı klasörden okunur
     val foto = rememberFotoDizini()
 
     // Başka ekrana gidip dönünce arama, durum, sayfa ve kaydırma yeri korunur (rememberSaveable)
     var arama by rememberSaveable { mutableStateOf("") }
+    var dogumGunuAcik by remember { mutableStateOf(false) }
     var durumNo by rememberSaveable { mutableIntStateOf(Durum.TUM.ordinal) }
     val durum = Durum.entries[durumNo]
     val turNo = vm.seciliTur?.id
@@ -127,6 +138,12 @@ fun HomeScreen(
         gorunen.subList(bas, minOf(bas + SAYFA_BOYUTU, gorunen.size))
     }
 
+    if (dogumGunuAcik) {
+        Dialog(onDismissRequest = { dogumGunuAcik = false }) {
+            DogumGunuBildirimAyari()
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         // ---- Başlık + filtre kartları ----
         Column(
@@ -151,6 +168,10 @@ fun HomeScreen(
                     modifier = Modifier.alignByBaseline()
                 )
                 Spacer(Modifier.weight(1f))
+                // Doğum günü bildirim ayarları
+                IconButton(onClick = { dogumGunuAcik = true }, modifier = Modifier.size(32.dp).align(Alignment.CenterVertically)) {
+                    Icon(Icons.Filled.Alarm, "Doğum günü bildirimleri", tint = renk.onPrimary)
+                }
                 // Fotoğraf klasörünü değiştir
                 IconButton(onClick = foto.klasorSec, modifier = Modifier.size(32.dp).align(Alignment.CenterVertically)) {
                     Icon(Icons.Filled.FolderOpen, "Fotoğraf klasörü", tint = renk.onPrimary)
