@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,6 +39,10 @@ import com.example.personeltakip.data.PersonelListe
 import java.text.Collator
 import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val SAYFA_BOYUTU = 1000
 
@@ -60,6 +65,26 @@ fun HomeScreen(
     }
 
     val context = LocalContext.current
+
+    // Aşağı çek-bırak (pull to refresh): seçili tür ve istihdam korunarak liste yeniden yüklenir
+    val yenilemeKapsami = rememberCoroutineScope()
+    var yenileniyor by remember { mutableStateOf(false) }
+    val yenile: () -> Unit = {
+        if (!yenileniyor) {
+            yenilemeKapsami.launch {
+                yenileniyor = true
+                try {
+                    // Seçili türü (null ise "Hepsi") yeniden yükler; istihdam süzmesi bellekte
+                    // olduğu için seçili istihdamlar aynen kalır.
+                    vm.turSec(vm.seciliTur)
+                    delay(300) // yukleniyor bayrağının true olmasına zaman tanı
+                    withTimeoutOrNull(30_000) { snapshotFlow { vm.yukleniyor }.first { !it } }
+                } finally {
+                    yenileniyor = false
+                }
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
 
@@ -262,22 +287,28 @@ fun HomeScreen(
             Text(it, color = renk.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
 
-        // ---- Liste (dar / kompakt) ----
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            state = listeDurumu,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+        // ---- Liste (dar / kompakt) + aşağı çekerek yenileme ----
+        PullToRefreshBox(
+            isRefreshing = yenileniyor,
+            onRefresh = yenile,
+            modifier = Modifier.fillMaxWidth().weight(1f)
         ) {
-            items(sayfaIci, key = { it.id }) { p ->
-                PersonelKart(
-                    p, secili = vm.seciliPersonel?.id == p.id, yesil = yesil, kirmizi = kirmizi,
-                    foto = foto.dizin[p.kurumSicilNo.toString()],
-                    onTik = { vm.seciliPersonel = p },
-                    onCiftTik = { vm.seciliPersonel = p; onGorevler(p) },
-                    onResim = { vm.seciliPersonel = p; onBilgiFormu(p) },
-                    onAd = { vm.seciliPersonel = p; onPersonel(p) }
-                )
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                state = listeDurumu,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                items(sayfaIci, key = { it.id }) { p ->
+                    PersonelKart(
+                        p, secili = vm.seciliPersonel?.id == p.id, yesil = yesil, kirmizi = kirmizi,
+                        foto = foto.dizin[p.kurumSicilNo.toString()],
+                        onTik = { vm.seciliPersonel = p },
+                        onCiftTik = { vm.seciliPersonel = p; onGorevler(p) },
+                        onResim = { vm.seciliPersonel = p; onBilgiFormu(p) },
+                        onAd = { vm.seciliPersonel = p; onPersonel(p) }
+                    )
+                }
             }
         }
     }

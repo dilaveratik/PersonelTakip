@@ -1,5 +1,9 @@
 package com.example.personeltakip.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,9 +21,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -98,7 +104,8 @@ private fun Ayrac() =
 
 @Composable
 private fun SatirKabuk(
-    ikon: ImageVector, etiket: String, onClick: (() -> Unit)? = null, icerik: @Composable () -> Unit
+    ikon: ImageVector, etiket: String, onClick: (() -> Unit)? = null,
+    onIkon: (() -> Unit)? = null, icerik: @Composable () -> Unit
 ) {
     val renk = MaterialTheme.colorScheme
     Row(
@@ -108,7 +115,9 @@ private fun SatirKabuk(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(40.dp).background(renk.primary.copy(alpha = 0.10f), RoundedCornerShape(12.dp)),
+            Modifier.size(40.dp)
+                .background(renk.primary.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                .then(if (onIkon != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onIkon) else Modifier),
             contentAlignment = Alignment.Center
         ) { Icon(ikon, null, tint = renk.primary, modifier = Modifier.size(20.dp)) }
         Spacer(Modifier.width(12.dp))
@@ -129,10 +138,10 @@ private fun Deger(metin: String, ipucu: String) {
 @Composable
 private fun MetinSatir(
     ikon: ImageVector, etiket: String, deger: String, ipucu: String,
-    sayi: Boolean = false, onChange: (String) -> Unit
+    sayi: Boolean = false, onIkon: (() -> Unit)? = null, onChange: (String) -> Unit
 ) {
     val renk = MaterialTheme.colorScheme
-    SatirKabuk(ikon, etiket) {
+    SatirKabuk(ikon, etiket, onIkon = onIkon) {
         Box {
             if (deger.isEmpty()) Text(ipucu, fontSize = 15.sp, color = renk.onSurfaceVariant.copy(alpha = 0.55f))
             BasicTextField(
@@ -202,6 +211,7 @@ private fun Etiket(metin: String, renk: Color, modifier: Modifier = Modifier) {
 fun PersonelFormScreen(vm: MainVm, personelId: Long, onBitti: () -> Unit) {
     val renk = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var id by remember { mutableLongStateOf(personelId) }
     var f by remember { mutableStateOf(PF()) }
     var turler by remember { mutableStateOf<List<PersonelTuru>>(emptyList()) }
@@ -347,7 +357,22 @@ fun PersonelFormScreen(vm: MainVm, personelId: Long, onBitti: () -> Unit) {
 
         // ---- 02 İletişim bilgileri ----
         Grup("İletişim Bilgileri", "02") {
-            MetinSatir(Icons.Filled.Phone, "Cep Telefonu", f.cep, "05XX XXX XX XX", sayi = true) {
+            MetinSatir(
+                Icons.Filled.Phone, "Cep Telefonu", f.cep, "05XX XXX XX XX", sayi = true,
+                onIkon = {
+                    // Telefon simgesine tıklayınca arama ekranı numara yazılı olarak açılır (arama başlatmaz)
+                    val numara = f.cep.filter { c -> c.isDigit() || c == '+' }
+                    if (numara.isBlank()) {
+                        Toast.makeText(context, "Telefon numarası boş", Toast.LENGTH_SHORT).show()
+                    } else {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$numara")))
+                        } catch (e: ActivityNotFoundException) {
+                            Toast.makeText(context, "Arama uygulaması bulunamadı", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            ) {
                 f = f.copy(cep = it)
             }
         }
