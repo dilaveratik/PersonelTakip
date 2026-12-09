@@ -96,7 +96,7 @@ fun HomeScreen(
     // Başka ekrana gidip dönünce arama, durum, sayfa ve kaydırma yeri korunur (rememberSaveable)
     var arama by rememberSaveable { mutableStateOf("") }
     var dogumGunuAcik by remember { mutableStateOf(false) }
-    var durumNo by rememberSaveable { mutableIntStateOf(Durum.TUM.ordinal) }
+    var durumNo by rememberSaveable { mutableIntStateOf(Durum.AKTIF.ordinal) }
     val durum = Durum.entries[durumNo]
     val turNo = vm.seciliTur?.id
     // Çoklu istihdam seçimi (istihdam adları, "|" ile ayrılmış); tür değişince sıfırlanır
@@ -145,13 +145,16 @@ fun HomeScreen(
             ).joinToString(" ").lowercase(trLocale)
             kelimeler.all { it in metin }
         }
-        // Sıralama: personel türü, müdürlük, istihdam, kurum sicil no (Türkçe alfabe sırasıyla)
+
+        // Sıralama: personel türü, istihdam, müdürlük, ad, soyad (Türkçe alfabe sırasıyla)
         val kolon = Collator.getInstance(trLocale)
         aranan.sortedWith(
             compareBy<PersonelListe, String>(kolon) { it.personelTuruAdi ?: "" }
-                .thenBy(kolon) { it.mudurlukAdi ?: "" }
                 .thenBy(kolon) { it.istihdamAdi ?: "" }
-                .thenBy { it.kurumSicilNo }
+                .thenBy(kolon) { it.mudurlukAdi ?: "" }
+                .thenBy(kolon) { it.adi }
+                .thenBy(kolon) { it.soyadi }
+                .thenBy { it.kurumSicilNo }   // aynı ad-soyadda sabit sıra için
         )
     }
     // Teşhis: listedeki kaç personelin resmi klasörde bulundu
