@@ -116,6 +116,9 @@ object Repo {
         supabase.from("kullanici_ayar").select { filter { eq("user_id", uid()) } }
             .decodeSingleOrNull<KullaniciAyar>()?.pdfKlasorUri
 
+    suspend fun personelListeDetay(id: Long): PersonelListe =
+        supabase.from("v_personel_liste").select { filter { eq("id", id) } }.decodeSingle()
+
     suspend fun pdfKlasoruKaydet(uri: String) {
         supabase.from("kullanici_ayar").upsert(buildJsonObject {
             put("user_id", uid())
