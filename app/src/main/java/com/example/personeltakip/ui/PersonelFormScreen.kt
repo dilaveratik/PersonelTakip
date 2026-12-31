@@ -120,6 +120,13 @@ fun PersonelFormScreen(vm: MainVm, personelId: Long, onBitti: () -> Unit) {
     val renk = MaterialTheme.colorScheme
     val context = LocalContext.current
 
+    var donemler by remember(personelId) { mutableStateOf<List<Donem>?>(null) }
+    var donemHata by remember(personelId) { mutableStateOf(false) }
+    LaunchedEffect(personelId) {
+        try { donemler=Repo.donemler(personelId) }
+        catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(e:Exception){donemHata=true}
+    }
     var kisi by remember(personelId) {
         mutableStateOf(vm.seciliPersonel?.takeIf { it.id == personelId })
     }
@@ -264,13 +271,31 @@ fun PersonelFormScreen(vm: MainVm, personelId: Long, onBitti: () -> Unit) {
             Ayrac()
             BilgiSatir(Icons.Filled.Work, "Unvan", kisi?.unvanAdi)
             Ayrac()
-            BilgiSatir(Icons.Filled.EventAvailable, "İşe Giriş Tarihi", kisi?.girisTarihi?.take(10)?.let { tr(it) })
+            BilgiSatir(Icons.Filled.Work,"SGK İşyeri",kisi?.isyeri)
+            BilgiSatir(Icons.Filled.Description,"Görev Tarihi / Sayı", "${tr(kisi?.tarih)} / ${kisi?.sayi ?: "—"}")
+            BilgiSatir(Icons.Filled.Description,"Görevlendirme Açıklaması",kisi?.gorevAciklama)
+            BilgiSatir(Icons.Filled.EventAvailable,"İlk İşe Giriş",tr(kisi?.ilkGirisTarihi))
+            BilgiSatir(Icons.Filled.EventAvailable, "Son İşe Giriş", kisi?.girisTarihi?.take(10)?.let { tr(it) })
             Ayrac()
             BilgiSatir(Icons.Filled.EventBusy, "İşten Çıkış Tarihi", kisi?.cikisTarihi?.take(10)?.let { tr(it) })
             Ayrac()
             BilgiSatir(Icons.Filled.Description, "Açıklama", kisi?.aciklama)
         }
 
+        Grup("Giriş ve Çıkış Geçmişi", "04") {
+            when {
+                donemHata -> Text("Çalışma dönemleri alınamadı.")
+                donemler==null -> LinearProgressIndicator()
+                donemler.isNullOrEmpty() -> Text("Giriş kaydı yok.")
+                else -> donemler.orEmpty().forEachIndexed { i,d ->
+                    if(i>0) Ayrac()
+                    BilgiSatir(Icons.Filled.DateRange,"Dönem ${donemler.orEmpty().size-i}",
+                        tr(d.giris)+" → "+(d.cikis?.let{tr(it)} ?: "Açık dönem"))
+                    if(d.kod!=null || d.neden!=null) BilgiSatir(Icons.Filled.EventBusy,"SGK çıkış nedeni",listOfNotNull(d.kod,d.neden).joinToString(" · "))
+                    if(!d.aciklama.isNullOrBlank()) BilgiSatir(Icons.Filled.Description,"Açıklama",d.aciklama)
+                }
+            }
+        }
         Spacer(Modifier.height(24.dp))
     }
 }

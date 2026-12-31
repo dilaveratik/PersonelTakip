@@ -1,15 +1,12 @@
 package com.example.personeltakip.data
 
-import android.net.http.HttpResponseCache.install
 import com.example.personeltakip.BuildConfig
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -27,15 +24,13 @@ object Repo {
 
     // ---- Filtre kutuları ----
     suspend fun turler(): List<PersonelTuru> =
-        supabase.from("personel_turu").select {
-            filter { eq("user_id", uid()) }
+        supabase.from("pt_personel_turu").select {
             order("adi", Order.ASCENDING)
         }.decodeList()
 
     suspend fun istihdamlar(turId: Long?): List<Istihdam> =
-        supabase.from("istihdam").select {
+        supabase.from("pt_istihdam").select {
             filter {
-                eq("user_id", uid())
                 if (turId != null) eq("personel_turu_id", turId)
             }
             order("adi", Order.ASCENDING)
@@ -47,7 +42,7 @@ object Repo {
         val parca = 1000L
         var bas = 0L
         while (true) {
-            val kisim = supabase.from("v_personel_liste").select {
+            val kisim = supabase.from("pt_personel_liste").select {
                 filter {
                     if (istihdamId != null) eq("istihdam_id", istihdamId)
                     else if (turId != null) eq("personel_turu_id", turId)
@@ -63,53 +58,19 @@ object Repo {
         return sonuc.distinctBy { it.id }
     }
 
-    // ---- Personel ----
-    suspend fun personel(id: Long): Personel =
-        supabase.from("personel").select { filter { eq("id", id) } }.decodeSingle()
-
-    suspend fun personelEkle(j: JsonObject) { supabase.from("personel").insert(j) }
-
-    suspend fun personelGuncelle(id: Long, j: JsonObject) {
-        supabase.from("personel").update(j) { filter { eq("id", id) } }
-    }
-
-    suspend fun personelSil(id: Long) {
-        supabase.from("gorevlendirme").delete { filter { eq("personel_id", id) } }
-        supabase.from("personel").delete { filter { eq("id", id) } }
-    }
-
-    // ---- Yardımcı listeler ----
-    suspend fun sgkNedenler(): List<SgkCikisNedeni> =
-        supabase.from("sgk_cikis_nedeni").select { order("adi", Order.ASCENDING) }.decodeList()
-
-    suspend fun mudurlukler(): List<Mudurluk> =
-        supabase.from("mudurluk").select { order("adi", Order.ASCENDING) }.decodeList()
-
-    suspend fun unvanlar(istihdamId: Long?): List<Unvan> =
-        supabase.from("unvan").select {
-            filter { if (istihdamId != null) eq("istihdam_id", istihdamId) }
-            order("adi", Order.ASCENDING)
-        }.decodeList()
-
-    // ---- Görevlendirme ----
     suspend fun gorevler(personelId: Long): List<Gorev> =
-        supabase.from("gorevlendirme").select(
-            Columns.raw("id,mudurluk_id,unvan_id,tarih,sayi,aciklama,mudurluk(adi),unvan(adi)")
-        ) {
+        supabase.from("pt_gorevlendirme").select {
             filter { eq("personel_id", personelId) }
-            order("tarih", Order.DESCENDING)
-            order("sayi", Order.DESCENDING)
+            order("id", Order.DESCENDING)
+        }.decodeList<Gorev>().sortedWith(compareByDescending<Gorev> { it.tarih }
+            .thenByDescending { it.sayi }.thenByDescending { it.id })
+
+    suspend fun donemler(personelId: Long): List<Donem> =
+        supabase.from("pt_giris_cikis").select {
+            filter { eq("personel_id", personelId) }
+            order("giris_tarihi", Order.DESCENDING)
+            order("id", Order.DESCENDING)
         }.decodeList()
-
-    suspend fun gorevEkle(j: JsonObject) { supabase.from("gorevlendirme").insert(j) }
-
-    suspend fun gorevGuncelle(id: Long, j: JsonObject) {
-        supabase.from("gorevlendirme").update(j) { filter { eq("id", id) } }
-    }
-
-    suspend fun gorevSil(id: Long) {
-        supabase.from("gorevlendirme").delete { filter { eq("id", id) } }
-    }
 
     // ---- PDF klasör yolu ----
     suspend fun pdfKlasoru(): String? =
@@ -117,7 +78,7 @@ object Repo {
             .decodeSingleOrNull<KullaniciAyar>()?.pdfKlasorUri
 
     suspend fun personelListeDetay(id: Long): PersonelListe =
-        supabase.from("v_personel_liste").select { filter { eq("id", id) } }.decodeSingle()
+        supabase.from("pt_personel_liste").select { filter { eq("id", id) } }.decodeSingle()
 
     suspend fun pdfKlasoruKaydet(uri: String) {
         supabase.from("kullanici_ayar").upsert(buildJsonObject {

@@ -36,7 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.personeltakip.data.PersonelListe
-import java.text.Collator
+import io.github.jan.supabase.auth.auth
 import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
@@ -94,6 +94,15 @@ fun HomeScreen(
     val foto = rememberFotoDizini()
 
     // Başka ekrana gidip dönünce arama, durum, sayfa ve kaydırma yeri korunur (rememberSaveable)
+    val siraAyar = remember { context.getSharedPreferences("liste_duzeni", 0) }
+    val hesap = remember { com.example.personeltakip.data.supabase.auth.currentUserOrNull()?.id ?: "yerel" }
+    var sira by remember(hesap) { mutableStateOf(siraAyar.getString(hesap, STANDART) ?: STANDART) }
+    var siraAcik by rememberSaveable { mutableStateOf(false) }
+    if (siraAcik) SiralamaPenceresi(sira, { siraAcik=false }) {
+        sira=it
+        siraAyar.edit().putString(hesap,it).apply()
+        siraAcik=false
+    }
     var arama by rememberSaveable { mutableStateOf("") }
     var dogumGunuAcik by remember { mutableStateOf(false) }
     var durumNo by rememberSaveable { mutableIntStateOf(Durum.AKTIF.ordinal) }
@@ -106,10 +115,10 @@ fun HomeScreen(
     }
     // Liste tür bazında gelir (tek istihdam süzmesi kapalı); istihdam süzmesi aşağıda bellekte yapılır
     LaunchedEffect(vm.seciliIstihdam) { if (vm.seciliIstihdam != null) vm.istihdamSec(null) }
-    var sayfa by rememberSaveable(arama, durumNo, turNo, istihdamSecimi) { mutableIntStateOf(0) }
+    var sayfa by rememberSaveable(arama, durumNo, turNo, istihdamSecimi, sira) { mutableIntStateOf(0) }
     val listeDurumu = rememberLazyListState()
     // Sadece kullanıcı filtre/arama/sayfa değiştirince listenin başına git; ekrana geri dönüşte gitme
-    val filtreAnahtari = "$arama#$durumNo#$turNo#$istihdamSecimi#$sayfa"
+    val filtreAnahtari = "$arama#$durumNo#$turNo#$istihdamSecimi#$sayfa#$sira"
     var sonAnahtar by rememberSaveable { mutableStateOf(filtreAnahtari) }
     LaunchedEffect(filtreAnahtari) {
         if (filtreAnahtari != sonAnahtar) {
@@ -125,9 +134,9 @@ fun HomeScreen(
     val kirmizi = if (koyu) Color(0xFFEF5350) else Color(0xFFC62828)
     val durumRenkleri = mapOf(Durum.TUM to renk.primary, Durum.AKTIF to yesil, Durum.PASIF to kirmizi)
 
-    // Aktif = işten çıkış tarihi boş. Süz, ara ve sırala (tüm liste bellekte, arama hepsinde çalışır).
-    val gorunen = remember(vm.liste, arama, durum, secilenIstihdamlar) {
-        val aktifMi = { p: PersonelListe -> p.cikisTarihi.isNullOrBlank() }
+    // Durum son çalışma döneminden gelir. Süz, ara ve sırala (tüm liste bellekte, arama hepsinde çalışır).
+    val gorunen = remember(vm.liste, arama, durum, secilenIstihdamlar, sira) {
+        val aktifMi = { p: PersonelListe -> p.calisiyor }
         val durumTum = when (durum) {
             Durum.AKTIF -> vm.liste.filter(aktifMi)
             Durum.PASIF -> vm.liste.filterNot(aktifMi)
@@ -146,16 +155,7 @@ fun HomeScreen(
             kelimeler.all { it in metin }
         }
 
-        // Sıralama: personel türü, istihdam, müdürlük, ad, soyad (Türkçe alfabe sırasıyla)
-        val kolon = Collator.getInstance(trLocale)
-        aranan.sortedWith(
-            compareBy<PersonelListe, String>(kolon) { it.personelTuruAdi ?: "" }
-                .thenBy(kolon) { it.istihdamAdi ?: "" }
-                .thenBy(kolon) { it.mudurlukAdi ?: "" }
-                .thenBy(kolon) { it.adi }
-                .thenBy(kolon) { it.soyadi }
-                .thenBy { it.kurumSicilNo }   // aynı ad-soyadda sabit sıra için
-        )
+        aranan.sortedWith(personelSirasi(sira))
     }
     // Teşhis: listedeki kaç personelin resmi klasörde bulundu
     val fotoEslesen = remember(gorunen, foto.dizin) { gorunen.count { foto.dizin.containsKey(it.kurumSicilNo.toString()) } }
@@ -184,18 +184,13 @@ fun HomeScreen(
                 .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)
         ) {
             Row(Modifier.fillMaxWidth()) {
-                Text(
-                    "Personel Listesi", style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold, color = renk.onPrimary,
-                    modifier = Modifier.alignByBaseline()
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "${gorunen.size} personel",
-                    style = MaterialTheme.typography.bodyMedium, color = renk.onPrimary.copy(alpha = 0.85f),
-                    modifier = Modifier.alignByBaseline()
-                )
-                Spacer(Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text("Personel Listesi",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,color=renk.onPrimary)
+                    Text("${gorunen.size} personel",style=MaterialTheme.typography.bodySmall,color=renk.onPrimary)
+                }
+                IconButton({siraAcik=true},Modifier.align(Alignment.CenterVertically)) {
+                    Icon(Icons.Filled.Sort,"Listeyi sırala",tint=renk.onPrimary)
+                }
                 // Doğum günü bildirim ayarları
                 IconButton(onClick = { dogumGunuAcik = true }, modifier = Modifier.size(32.dp).align(Alignment.CenterVertically)) {
                     Icon(Icons.Filled.Alarm, "Doğum günü bildirimleri", tint = renk.onPrimary)
@@ -437,7 +432,7 @@ private fun PersonelKart(
     p: PersonelListe, secili: Boolean, yesil: Color, kirmizi: Color, foto: Uri?,
     onTik: () -> Unit, onCiftTik: () -> Unit, onResim: () -> Unit, onAd: () -> Unit
 ) {
-    val aktif = p.cikisTarihi.isNullOrBlank()
+    val aktif = p.calisiyor
     val durumRenk = if (aktif) yesil else kirmizi
     val soluk = MaterialTheme.colorScheme.onSurfaceVariant
     val ana = MaterialTheme.colorScheme.primary
@@ -470,11 +465,12 @@ private fun PersonelKart(
                     Spacer(Modifier.width(3.dp))
                     Text(p.unvanAdi ?: "—", style = kucuk)
                 }
+                if (p.tarih!=null || p.sayi!=null) Text("Görev  ${tr(p.tarih)} · ${p.sayi ?: "—"}",style=kucuk,color=soluk)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.DateRange, null, tint = soluk, modifier = Modifier.size(12.dp))
                     Spacer(Modifier.width(3.dp))
                     Text(
-                        if (aktif) tr(p.girisTarihi) else "${tr(p.girisTarihi)}  →  ${tr(p.cikisTarihi)}",
+                        if (p.girisSayisi==0) "Giriş kaydı yok" else if (aktif) tr(p.girisTarihi) else "${tr(p.girisTarihi)}  →  ${tr(p.cikisTarihi)}",
                         style = kucuk
                     )
                 }

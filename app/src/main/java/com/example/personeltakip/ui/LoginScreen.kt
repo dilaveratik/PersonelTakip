@@ -1,5 +1,4 @@
 package com.example.personeltakip.ui
-import com.example.personeltakip.ui.theme.*
 
 import android.content.Context
 import androidx.compose.foundation.Canvas

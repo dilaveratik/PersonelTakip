@@ -60,11 +60,11 @@ fun App(vm: MainVm = viewModel()) {
                 onAnaSayfa = {
                     nav.navigate("home") { popUpTo("home") { inclusive = false }; launchSingleTop = true }
                 },
-                onYeniGorev = {
+                onGorevler = {
                     val p = vm.seciliPersonel
-                    if (p == null) uyar("Önce listeden bir personel seçin") else nav.navigate("gorev/${p.id}/true")
+                    if (p == null) uyar("Önce listeden bir personel seçin") else nav.navigate("gorev/${p.id}")
                 },
-                onPersonel = { nav.navigate("personel/${vm.seciliPersonel?.id ?: 0}") },
+                onPersonel = { vm.seciliPersonel?.let { nav.navigate("personel/${it.id}") } ?: uyar("Önce listeden bir personel seçin") },
                 onBilgiFormu = {
                     val p = vm.seciliPersonel
                     if (p == null) uyar("Önce listeden bir personel seçin") else nav.navigate("pdf/${p.kurumSicilNo}")
@@ -82,7 +82,7 @@ fun App(vm: MainVm = viewModel()) {
             composable("home") {
                 HomeScreen(
                     vm,
-                    onGorevler = { nav.navigate("gorev/${it.id}/false") },
+                    onGorevler = { nav.navigate("gorev/${it.id}") },
                     onBilgiFormu = { vm.seciliPersonel = it; nav.navigate("pdf/${it.kurumSicilNo}") },
                     onPersonel = { vm.seciliPersonel = it; nav.navigate("personel/${it.id}") }
                 )
@@ -91,10 +91,10 @@ fun App(vm: MainVm = viewModel()) {
                 PersonelFormScreen(vm, it.arguments!!.getLong("id"), onBitti = { nav.popBackStack() })
             }
             composable(
-                "gorev/{pid}/{yeni}",
-                listOf(navArgument("pid") { type = NavType.LongType }, navArgument("yeni") { type = NavType.BoolType })
+                "gorev/{pid}",
+                listOf(navArgument("pid") { type = NavType.LongType })
             ) {
-                GorevScreen(vm, it.arguments!!.getLong("pid"), it.arguments!!.getBoolean("yeni"),
+                GorevScreen(vm, it.arguments!!.getLong("pid"),
                     onGeri = { nav.popBackStack() })
             }
             composable("pdf/{sicil}", listOf(navArgument("sicil") { type = NavType.IntType })) {

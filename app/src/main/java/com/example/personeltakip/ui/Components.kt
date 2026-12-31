@@ -177,12 +177,12 @@ private fun AltItem(
 }
 
 /**
- * Sabit alt bar: [Ana Sayfa] [Yeni Görev] [ (+) yeşil ] [Bilgi Formu] [Çıkış]
+ * Sabit alt bar: [Ana Sayfa] [Görevler] [Personel] [Bilgi Formu] [Çıkış]
  */
 @Composable
 fun AltBar(
     onAnaSayfa: () -> Unit,
-    onYeniGorev: () -> Unit,
+    onGorevler: () -> Unit,
     onPersonel: () -> Unit,
     onBilgiFormu: () -> Unit,
     onCikis: () -> Unit
@@ -197,12 +197,12 @@ fun AltBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         AltItem(Icons.Filled.Home, "Ana Sayfa", onAnaSayfa, Modifier.weight(1f))
-        AltItem(Icons.AutoMirrored.Filled.Assignment, "Yeni Görev", onYeniGorev, Modifier.weight(1f))
+        AltItem(Icons.AutoMirrored.Filled.Assignment, "Görevler", onGorevler, Modifier.weight(1f))
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.size(56.dp).background(Color(0xFF2E9E4F), CircleShape).clickable(onClick = onPersonel),
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Filled.PersonAdd, "Personel", tint = Color.White, modifier = Modifier.size(28.dp)) }
+            ) { Icon(Icons.Filled.Person, "Personel", tint = Color.White, modifier = Modifier.size(28.dp)) }
         }
         AltItem(Icons.Filled.Description, "Bilgi Formu", onBilgiFormu, Modifier.weight(1f))
         AltItem(
